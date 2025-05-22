@@ -21,4 +21,4 @@ for name, test in itertools.chain(_profile1.test_list.items(),
                                   _profile2.test_list.items()):
     if isinstance(test, (PiglitGLTest, ShaderTest, MultiShaderTest)):
         profile.test_list['{} khr_no_error'.format(name)] = test
-        test.command += ['-khr_no_error']
+        test._command += ['-khr_no_error']
