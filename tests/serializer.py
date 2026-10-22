@@ -140,7 +140,7 @@ def serializer(name, profile, outfile):
     tree = et.ElementTree(root)
     reproducible_mtime = None
     if 'SOURCE_DATE_EPOCH' in os.environ:
-        reproducible_mtime=os.environ['SOURCE_DATE_EPOCH']
+        reproducible_mtime=int(os.environ['SOURCE_DATE_EPOCH'])
     with gzip.GzipFile(outfile, 'wb', mtime=reproducible_mtime) as f:
         tree.write(f, encoding='utf-8', xml_declaration=True)
 
