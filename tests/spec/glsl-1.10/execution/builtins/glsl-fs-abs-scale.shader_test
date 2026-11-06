@@ -1,0 +1,28 @@
+# Keep the factor of two outside abs(). The r300 compiler dropped the
+# abs modifier when folding that scale into the preceding multiply-add.
+
+[require]
+GLSL >= 1.10
+
+[vertex shader passthrough]
+
+[fragment shader]
+uniform vec2 arg;
+
+void main()
+{
+	gl_FragColor = vec4(2.0 * abs(arg.x * arg.y - 0.25), 0.0, 0.0, 1.0);
+}
+
+[test]
+uniform vec2 arg 1.0 0.5
+draw rect -1 -1 2 2
+probe all rgba 0.5 0.0 0.0 1.0
+
+uniform vec2 arg 0.5 0.5
+draw rect -1 -1 2 2
+probe all rgba 0.0 0.0 0.0 1.0
+
+uniform vec2 arg 0.5 0.25
+draw rect -1 -1 2 2
+probe all rgba 0.25 0.0 0.0 1.0
