@@ -416,8 +416,8 @@ set_raster_pos_glsl_vs_uniforms(const struct raster_pos *r)
 
 static void
 set_raster_pos_from_buffer(const struct raster_pos *r,
-			   const char *vs_source, GLenum buffer_target,
-			   bool image)
+			   const char *vs_source, const char *fs_source,
+			   GLenum buffer_target, bool image)
 {
 	GLuint bo, tex;
 	glGenBuffers(1, &bo);
@@ -438,11 +438,15 @@ set_raster_pos_from_buffer(const struct raster_pos *r,
 		glBindBufferBase(buffer_target, 0, bo);
 	}
 
-	GLuint prog = piglit_build_simple_program(vs_source, NULL);
+	GLuint prog = piglit_build_simple_program(vs_source, fs_source);
 	assert(prog);
 	glUseProgram(prog);
 
+	/* Only pass the position, for shaders that don't read it from
+	 * the buffer.
+	 */
 	struct raster_pos dummy_input = {0};
+	memcpy(dummy_input.vec[POS], r->vec[POS], sizeof(r->vec[POS]));
 	set_raster_pos(&dummy_input);
 
 	glUseProgram(0);
@@ -476,7 +480,7 @@ set_raster_pos_glsl_vs_ubo(const struct raster_pos *r)
 		 "  gl_TexCoord[7] = vec[10];\n"
 		 "}\n");
 
-	set_raster_pos_from_buffer(r, vs_source, GL_UNIFORM_BUFFER, false);
+	set_raster_pos_from_buffer(r, vs_source, NULL, GL_UNIFORM_BUFFER, false);
 }
 
 static void
@@ -503,7 +507,7 @@ set_raster_pos_glsl_vs_ssbo(const struct raster_pos *r)
 		 "  gl_TexCoord[7] = vec[10];\n"
 		 "}\n");
 
-	set_raster_pos_from_buffer(r, vs_source, GL_SHADER_STORAGE_BUFFER, false);
+	set_raster_pos_from_buffer(r, vs_source, NULL, GL_SHADER_STORAGE_BUFFER, false);
 }
 
 static void
@@ -528,7 +532,7 @@ set_raster_pos_glsl_vs_tbo(const struct raster_pos *r)
 		 "  gl_TexCoord[7] = texelFetch(bo, 10);\n"
 		 "}\n");
 
-	set_raster_pos_from_buffer(r, vs_source, GL_TEXTURE_BUFFER, false);
+	set_raster_pos_from_buffer(r, vs_source, NULL, GL_TEXTURE_BUFFER, false);
 }
 
 static void
@@ -553,7 +557,7 @@ set_raster_pos_glsl_vs_image_bo(const struct raster_pos *r)
 		 "  gl_TexCoord[7] = imageLoad(bo, 10);\n"
 		 "}\n");
 
-	set_raster_pos_from_buffer(r, vs_source, GL_TEXTURE_BUFFER, true);
+	set_raster_pos_from_buffer(r, vs_source, NULL, GL_TEXTURE_BUFFER, true);
 }
 
 static void
@@ -646,6 +650,270 @@ set_raster_pos_glsl_vs_tex1D(const struct raster_pos *r)
 	set_raster_pos_glsl_vs_tex(r, vs_source, false);
 }
 
+/* Fragment shader that reads all the built-in vertex shader outputs and
+ * a user-defined one.
+ */
+static const char *fs_all_inputs_source =
+	"#version 110\n"
+	"varying float f;\n"
+	"void main() {\n"
+	"  gl_FragColor = gl_Color + gl_SecondaryColor +\n"
+	"                 gl_TexCoord[0] + gl_TexCoord[1] +\n"
+	"                 gl_TexCoord[2] + gl_TexCoord[3] +\n"
+	"                 gl_TexCoord[4] + gl_TexCoord[5] +\n"
+	"                 gl_TexCoord[6] + gl_TexCoord[7] + vec4(f);\n"
+	"}\n";
+
+/* The fragment shader reads all of the vertex shader outputs, none of which
+ * are constant, so linking can't remove any of them. It must not move them
+ * around either.
+ *
+ * This tests a Mesa bug where the user-defined output was packed next to the
+ * colors and their components were rotated, and the raster position got the
+ * rotated colors.
+ */
+static void
+set_raster_pos_glsl_vs_fs_varying_linked(const struct raster_pos *r)
+{
+	GLuint prog = piglit_build_simple_program(
+		"#version 110\n"
+		"varying float f;\n"
+		"void main() {\n"
+		"  gl_Position = gl_Vertex;\n"
+		"  gl_FrontColor = gl_Color;\n"
+		"  gl_FrontSecondaryColor = gl_SecondaryColor;\n"
+		"  gl_TexCoord[0] = gl_MultiTexCoord0;\n"
+		"  gl_TexCoord[1] = gl_MultiTexCoord1;\n"
+		"  gl_TexCoord[2] = gl_MultiTexCoord2;\n"
+		"  gl_TexCoord[3] = gl_MultiTexCoord3;\n"
+		"  gl_TexCoord[4] = gl_MultiTexCoord4;\n"
+		"  gl_TexCoord[5] = gl_MultiTexCoord5;\n"
+		"  gl_TexCoord[6] = gl_MultiTexCoord6;\n"
+		"  gl_TexCoord[7] = gl_MultiTexCoord7;\n"
+		"  f = gl_Vertex.x;\n"
+		"}\n",
+		fs_all_inputs_source);
+	assert(prog);
+	glUseProgram(prog);
+
+	set_raster_pos(r);
+
+	glUseProgram(0);
+	glDeleteProgram(prog);
+}
+
+/* Same, but half of the components of each color come from uniforms and the
+ * other half from vertex attributes.
+ *
+ * This tests a Mesa bug where the components of an output were sorted by how
+ * they are interpolated, and the raster position got the reordered colors.
+ */
+static void
+set_raster_pos_glsl_vs_fs_mixed_linked(const struct raster_pos *r)
+{
+	GLuint prog = piglit_build_simple_program(
+		"#version 110\n"
+		"uniform vec4 color0, color1;\n"
+		"varying float f;\n"
+		"void main() {\n"
+		"  gl_Position = gl_Vertex;\n"
+		"  gl_FrontColor = vec4(color0.x, gl_Color.y,\n"
+		"                       color0.z, gl_Color.w);\n"
+		"  gl_FrontSecondaryColor = vec4(gl_SecondaryColor.x, color1.y,\n"
+		"                                gl_SecondaryColor.z, color1.w);\n"
+		"  gl_TexCoord[0] = gl_MultiTexCoord0;\n"
+		"  gl_TexCoord[1] = gl_MultiTexCoord1;\n"
+		"  gl_TexCoord[2] = gl_MultiTexCoord2;\n"
+		"  gl_TexCoord[3] = gl_MultiTexCoord3;\n"
+		"  gl_TexCoord[4] = gl_MultiTexCoord4;\n"
+		"  gl_TexCoord[5] = gl_MultiTexCoord5;\n"
+		"  gl_TexCoord[6] = gl_MultiTexCoord6;\n"
+		"  gl_TexCoord[7] = gl_MultiTexCoord7;\n"
+		"  f = gl_Vertex.x;\n"
+		"}\n",
+		fs_all_inputs_source);
+	assert(prog);
+	glUseProgram(prog);
+	glUniform4fv(glGetUniformLocation(prog, "color0"), 1, r->vec[COLOR0]);
+	glUniform4fv(glGetUniformLocation(prog, "color1"), 1, r->vec[COLOR1]);
+
+	/* Only pass the components that don't come from the uniforms. */
+	struct raster_pos input = *r;
+	input.vec[COLOR0][0] = input.vec[COLOR0][2] = 0;
+	input.vec[COLOR1][1] = 0;
+	set_raster_pos(&input);
+
+	glUseProgram(0);
+	glDeleteProgram(prog);
+}
+
+/* Read the outputs other than the position from an array of packed uniform
+ * blocks, of which only the used elements are active. The fragment shader
+ * reads none of those outputs, so after linking the vertex shader that draws
+ * doesn't use the block, or with "used_by_fs" only another element of it.
+ *
+ * This tests a Mesa bug where the linker didn't see the elements that only
+ * the vertex shader that sets the raster position uses, and asserted.
+ */
+static void
+set_raster_pos_glsl_vs_fs_packed_ubo(const struct raster_pos *r,
+				     bool used_by_fs)
+{
+	char vs_source[2048];
+
+	snprintf(vs_source, sizeof(vs_source),
+		 "#version 150 compatibility\n"
+		 "layout(packed) uniform block {\n"
+		 "  vec4 vec[11];\n"
+		 "} b[3];\n"
+		 "out vec4 v;\n"
+		 "void main() {\n"
+		 "  gl_Position = gl_Vertex;\n"
+		 "  gl_FrontColor = b[1].vec[1];\n"
+		 "  gl_FrontSecondaryColor = b[1].vec[2];\n"
+		 "  gl_TexCoord[0] = b[1].vec[3];\n"
+		 "  gl_TexCoord[1] = b[1].vec[4];\n"
+		 "  gl_TexCoord[2] = b[1].vec[5];\n"
+		 "  gl_TexCoord[3] = b[1].vec[6];\n"
+		 "  gl_TexCoord[4] = b[1].vec[7];\n"
+		 "  gl_TexCoord[5] = b[1].vec[8];\n"
+		 "  gl_TexCoord[6] = b[1].vec[9];\n"
+		 "  gl_TexCoord[7] = b[1].vec[10];\n"
+		 "  v = %s;\n"
+		 "}\n",
+		 used_by_fs ? "b[2].vec[0]" : "vec4(0.0)");
+
+	/* All the blocks use binding point 0. */
+	set_raster_pos_from_buffer(r, vs_source,
+				   "#version 150 compatibility\n"
+				   "in vec4 v;\n"
+				   "void main() { gl_FragColor = v; }\n",
+				   GL_UNIFORM_BUFFER, false);
+}
+
+static void
+set_raster_pos_glsl_vs_fs_packed_ubo_linked(const struct raster_pos *r)
+{
+	set_raster_pos_glsl_vs_fs_packed_ubo(r, false);
+}
+
+static void
+set_raster_pos_glsl_vs_fs_packed_ubo_used_linked(const struct raster_pos *r)
+{
+	set_raster_pos_glsl_vs_fs_packed_ubo(r, true);
+}
+
+/* Only use doubles for outputs that the fragment shader doesn't read, so
+ * that they are only left in the vertex shader that sets the raster position.
+ *
+ * This tests a Mesa bug where the software implementation of doubles wasn't
+ * set up for that shader, which asserted on the drivers that use it.
+ */
+static void
+set_raster_pos_glsl_vs_fs_double_linked(const struct raster_pos *r)
+{
+	GLuint prog = piglit_build_simple_program(
+		"#version 400 compatibility\n"
+		"uniform vec4 vec[11];\n"
+		"uniform double one;\n"
+		"out float f;\n"
+		"void main() {\n"
+		"  gl_Position = vec[0];\n"
+		"  gl_FrontColor = vec4(dvec4(vec[1]) * one);\n"
+		"  gl_FrontSecondaryColor = vec4(dvec4(vec[2]) * one);\n"
+		"  gl_TexCoord[0] = vec4(dvec4(vec[3]) * one);\n"
+		"  gl_TexCoord[1] = vec4(dvec4(vec[4]) * one);\n"
+		"  gl_TexCoord[2] = vec4(dvec4(vec[5]) * one);\n"
+		"  gl_TexCoord[3] = vec4(dvec4(vec[6]) * one);\n"
+		"  gl_TexCoord[4] = vec4(dvec4(vec[7]) * one);\n"
+		"  gl_TexCoord[5] = vec4(dvec4(vec[8]) * one);\n"
+		"  gl_TexCoord[6] = vec4(dvec4(vec[9]) * one);\n"
+		"  gl_TexCoord[7] = vec4(dvec4(vec[10]) * one);\n"
+		"  f = vec[0].x;\n"
+		"}\n",
+		"#version 400 compatibility\n"
+		"in float f;\n"
+		"void main() { gl_FragColor = vec4(f); }\n");
+	assert(prog);
+	glUseProgram(prog);
+	glUniform4fv(glGetUniformLocation(prog, "vec"), 11, r->flt);
+	glUniform1d(glGetUniformLocation(prog, "one"), 1.0);
+
+	struct raster_pos dummy_input = {0};
+	set_raster_pos(&dummy_input);
+
+	glUseProgram(0);
+	glDeleteProgram(prog);
+}
+
+/* Use an atomic counter and a shader storage block that have the same
+ * binding point. The fragment shader reads none of the built-in outputs.
+ *
+ * This tests a Mesa bug where the vertex shader that sets the raster position
+ * used the shader storage buffer as the atomic counter buffer, so incrementing
+ * the counter changed "scale".
+ */
+static void
+set_raster_pos_glsl_vs_fs_atomic_ssbo_linked(const struct raster_pos *r)
+{
+	struct {
+		GLuint scale;
+		GLuint pad[3];
+		float vec[ARRAY_SIZE(r->flt)];
+	} data = {1};
+	const GLuint counter = 0;
+	GLuint bo[2];
+
+	memcpy(data.vec, r->flt, sizeof(r->flt));
+
+	glGenBuffers(2, bo);
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, bo[0]);
+	glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof(data), &data,
+		     GL_DYNAMIC_DRAW);
+	glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 0, bo[1]);
+	glBufferData(GL_ATOMIC_COUNTER_BUFFER, sizeof(counter), &counter,
+		     GL_DYNAMIC_DRAW);
+
+	GLuint prog = piglit_build_simple_program(
+		"#version 430 compatibility\n"
+		"layout(std430, binding = 0) buffer ssbo {\n"
+		"  uint scale;\n"
+		"  vec4 vec[11];\n"
+		"};\n"
+		"layout(binding = 0) uniform atomic_uint counter;\n"
+		"out float f;\n"
+		"void main() {\n"
+		"  atomicCounterIncrement(counter);\n"
+		"  float s = float(scale);\n"
+		"  gl_Position = vec[0];\n"
+		"  gl_FrontColor = vec[1] * s;\n"
+		"  gl_FrontSecondaryColor = vec[2] * s;\n"
+		"  gl_TexCoord[0] = vec[3] * s;\n"
+		"  gl_TexCoord[1] = vec[4] * s;\n"
+		"  gl_TexCoord[2] = vec[5] * s;\n"
+		"  gl_TexCoord[3] = vec[6] * s;\n"
+		"  gl_TexCoord[4] = vec[7] * s;\n"
+		"  gl_TexCoord[5] = vec[8] * s;\n"
+		"  gl_TexCoord[6] = vec[9] * s;\n"
+		"  gl_TexCoord[7] = vec[10] * s;\n"
+		"  f = vec[0].x;\n"
+		"}\n",
+		"#version 430 compatibility\n"
+		"in float f;\n"
+		"void main() { gl_FragColor = vec4(f); }\n");
+	assert(prog);
+	glUseProgram(prog);
+
+	struct raster_pos dummy_input = {0};
+	set_raster_pos(&dummy_input);
+
+	glUseProgram(0);
+	glDeleteProgram(prog);
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
+	glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 0, 0);
+	glDeleteBuffers(2, bo);
+}
+
 #define T(n) #n, set_raster_pos_##n
 
 struct {
@@ -667,6 +935,12 @@ struct {
 
 	{T(glsl_vs_fs_linked), 20},
 	{T(glsl_vs_fs_inputs_linked), 20},
+	{T(glsl_vs_fs_varying_linked), 20},
+	{T(glsl_vs_fs_mixed_linked), 20},
+	{T(glsl_vs_fs_packed_ubo_linked), 32},
+	{T(glsl_vs_fs_packed_ubo_used_linked), 32},
+	{T(glsl_vs_fs_double_linked), 40},
+	{T(glsl_vs_fs_atomic_ssbo_linked), 43},
 	{T(glsl_vs_gs_linked), 32},
 	{T(glsl_vs_tes_linked), 40},
 	{T(glsl_vs_gs_sso), 41},
