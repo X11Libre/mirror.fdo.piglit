@@ -1,0 +1,129 @@
+# A loop that each workgroup leaves in a different iteration, with a boolean
+# that changes in every iteration used after the loop as the condition of
+# an if. Each workgroup has to take the branch of its own iteration count.
+#
+# The index of the table hides the trip count from the compiler so that the
+# loop is not unrolled.
+#
+# In certain scenarios, V3D can dispatch multiple workgroups together,
+# which causes QPU SIMT lanes to carry elements from different workgroups.
+# There was a bug in Mesa's v3d compiler where it would lose the divergence
+# information of the boolean after the loop and emit a uniform branch, so
+# all the workgroups took the branch of the first lane. Fixed by
+# "broadcom/compiler: convert to LCSSA before the divergence analysis".
+
+[require]
+GL ES >= 3.1
+GLSL ES >= 3.10
+
+[compute shader]
+#version 310 es
+
+layout(local_size_x = 1) in;
+
+layout(binding = 0, std140) uniform Limits { uvec4 v[4]; } limits;
+layout(binding = 1, std140) uniform Table { uvec4 v[8]; } table;
+layout(binding = 0, std430) buffer Result { uint r[32]; } result;
+
+void main()
+{
+	uint wg = gl_WorkGroupID.x;
+	uint limit = limits.v[wg / 4u][wg % 4u];
+	bool odd = false;
+	uint i = 0u;
+	for (;;) {
+		if (i >= limit)
+			break;
+		if (table.v[(i * 5u) & 7u].y > 1000u)
+			break;
+		odd = !odd;
+		i++;
+	}
+	if (odd)
+		result.r[wg] = table.v[1].x;
+	else
+		result.r[wg + 16u] = table.v[2].x;
+}
+
+[test]
+uniform uvec4 Limits.v[0] 3 0 7 1
+uniform uvec4 Limits.v[1] 5 5 2 6
+uniform uvec4 Limits.v[2] 0 4 1 7
+uniform uvec4 Limits.v[3] 6 3 2 0
+uniform uvec4 Table.v[0] 100 0 0 0
+uniform uvec4 Table.v[1] 101 0 0 0
+uniform uvec4 Table.v[2] 102 0 0 0
+uniform uvec4 Table.v[3] 103 0 0 0
+uniform uvec4 Table.v[4] 104 0 0 0
+uniform uvec4 Table.v[5] 105 0 0 0
+uniform uvec4 Table.v[6] 106 0 0 0
+uniform uvec4 Table.v[7] 107 0 0 0
+
+ssbo 0 128
+ssbo 0 subdata int 0 9
+ssbo 0 subdata int 4 9
+ssbo 0 subdata int 8 9
+ssbo 0 subdata int 12 9
+ssbo 0 subdata int 16 9
+ssbo 0 subdata int 20 9
+ssbo 0 subdata int 24 9
+ssbo 0 subdata int 28 9
+ssbo 0 subdata int 32 9
+ssbo 0 subdata int 36 9
+ssbo 0 subdata int 40 9
+ssbo 0 subdata int 44 9
+ssbo 0 subdata int 48 9
+ssbo 0 subdata int 52 9
+ssbo 0 subdata int 56 9
+ssbo 0 subdata int 60 9
+ssbo 0 subdata int 64 9
+ssbo 0 subdata int 68 9
+ssbo 0 subdata int 72 9
+ssbo 0 subdata int 76 9
+ssbo 0 subdata int 80 9
+ssbo 0 subdata int 84 9
+ssbo 0 subdata int 88 9
+ssbo 0 subdata int 92 9
+ssbo 0 subdata int 96 9
+ssbo 0 subdata int 100 9
+ssbo 0 subdata int 104 9
+ssbo 0 subdata int 108 9
+ssbo 0 subdata int 112 9
+ssbo 0 subdata int 116 9
+ssbo 0 subdata int 120 9
+ssbo 0 subdata int 124 9
+
+compute 16 1 1
+
+probe ssbo uint 0 0 == 101
+probe ssbo uint 0 64 == 9
+probe ssbo uint 0 4 == 9
+probe ssbo uint 0 68 == 102
+probe ssbo uint 0 8 == 101
+probe ssbo uint 0 72 == 9
+probe ssbo uint 0 12 == 101
+probe ssbo uint 0 76 == 9
+probe ssbo uint 0 16 == 101
+probe ssbo uint 0 80 == 9
+probe ssbo uint 0 20 == 101
+probe ssbo uint 0 84 == 9
+probe ssbo uint 0 24 == 9
+probe ssbo uint 0 88 == 102
+probe ssbo uint 0 28 == 9
+probe ssbo uint 0 92 == 102
+probe ssbo uint 0 32 == 9
+probe ssbo uint 0 96 == 102
+probe ssbo uint 0 36 == 9
+probe ssbo uint 0 100 == 102
+probe ssbo uint 0 40 == 101
+probe ssbo uint 0 104 == 9
+probe ssbo uint 0 44 == 101
+probe ssbo uint 0 108 == 9
+probe ssbo uint 0 48 == 9
+probe ssbo uint 0 112 == 102
+probe ssbo uint 0 52 == 101
+probe ssbo uint 0 116 == 9
+probe ssbo uint 0 56 == 9
+probe ssbo uint 0 120 == 102
+probe ssbo uint 0 60 == 9
+probe ssbo uint 0 124 == 102
