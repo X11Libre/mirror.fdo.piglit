@@ -1,0 +1,184 @@
+# A uniform block read at an offset that is loaded from a storage buffer
+# under a condition that does not hold for every invocation of the
+# workgroup, the first one among them.
+#
+# Mesa's v3d took the address of the uniform block load from the first lane
+# of the QPU, which had not loaded the offset, so the other invocations
+# read data[0] instead of data[2]. Fixed by "broadcom/compiler: avoid unifa
+# with offsets from conditional TMU lookups".
+
+[require]
+GL ES >= 3.1
+GLSL ES >= 3.10
+
+[compute shader]
+#version 310 es
+
+layout(local_size_x = 64) in;
+
+layout(binding = 0, std140) uniform UBlock { uvec4 data[4]; } ublock;
+layout(binding = 0, std430) buffer Result { uint r[64]; } result;
+layout(binding = 1, std430) buffer Idx { uint idx; uint pad[3]; } ibuf;
+
+void main()
+{
+	uint id = gl_LocalInvocationID.x;
+	uint v = 0u;
+	if (id % 16u != 0u) {
+		/* The offset is the same for the whole workgroup, but the
+		 * invocations that skip this don't load it.
+		 */
+		uint n = ibuf.idx;
+		v = ublock.data[n].x;
+	}
+	result.r[id] = v;
+	/* The shader also writes the buffer that holds the offset, from a
+	 * single invocation.
+	 */
+	if (id == 0u)
+		ibuf.pad[0] = 1u;
+}
+
+[test]
+uniform uvec4 UBlock.data[0] 20 21 22 23
+uniform uvec4 UBlock.data[1] 24 25 26 27
+uniform uvec4 UBlock.data[2] 28 29 30 31
+uniform uvec4 UBlock.data[3] 32 33 34 35
+
+ssbo 1 16
+ssbo 1 subdata int 0 2
+ssbo 1 subdata int 4 0
+ssbo 0 256
+ssbo 0 subdata int 0 9
+ssbo 0 subdata int 4 9
+ssbo 0 subdata int 8 9
+ssbo 0 subdata int 12 9
+ssbo 0 subdata int 16 9
+ssbo 0 subdata int 20 9
+ssbo 0 subdata int 24 9
+ssbo 0 subdata int 28 9
+ssbo 0 subdata int 32 9
+ssbo 0 subdata int 36 9
+ssbo 0 subdata int 40 9
+ssbo 0 subdata int 44 9
+ssbo 0 subdata int 48 9
+ssbo 0 subdata int 52 9
+ssbo 0 subdata int 56 9
+ssbo 0 subdata int 60 9
+ssbo 0 subdata int 64 9
+ssbo 0 subdata int 68 9
+ssbo 0 subdata int 72 9
+ssbo 0 subdata int 76 9
+ssbo 0 subdata int 80 9
+ssbo 0 subdata int 84 9
+ssbo 0 subdata int 88 9
+ssbo 0 subdata int 92 9
+ssbo 0 subdata int 96 9
+ssbo 0 subdata int 100 9
+ssbo 0 subdata int 104 9
+ssbo 0 subdata int 108 9
+ssbo 0 subdata int 112 9
+ssbo 0 subdata int 116 9
+ssbo 0 subdata int 120 9
+ssbo 0 subdata int 124 9
+ssbo 0 subdata int 128 9
+ssbo 0 subdata int 132 9
+ssbo 0 subdata int 136 9
+ssbo 0 subdata int 140 9
+ssbo 0 subdata int 144 9
+ssbo 0 subdata int 148 9
+ssbo 0 subdata int 152 9
+ssbo 0 subdata int 156 9
+ssbo 0 subdata int 160 9
+ssbo 0 subdata int 164 9
+ssbo 0 subdata int 168 9
+ssbo 0 subdata int 172 9
+ssbo 0 subdata int 176 9
+ssbo 0 subdata int 180 9
+ssbo 0 subdata int 184 9
+ssbo 0 subdata int 188 9
+ssbo 0 subdata int 192 9
+ssbo 0 subdata int 196 9
+ssbo 0 subdata int 200 9
+ssbo 0 subdata int 204 9
+ssbo 0 subdata int 208 9
+ssbo 0 subdata int 212 9
+ssbo 0 subdata int 216 9
+ssbo 0 subdata int 220 9
+ssbo 0 subdata int 224 9
+ssbo 0 subdata int 228 9
+ssbo 0 subdata int 232 9
+ssbo 0 subdata int 236 9
+ssbo 0 subdata int 240 9
+ssbo 0 subdata int 244 9
+ssbo 0 subdata int 248 9
+ssbo 0 subdata int 252 9
+
+compute 1 1 1
+
+probe ssbo uint 0 0 == 0
+probe ssbo uint 0 4 == 28
+probe ssbo uint 0 8 == 28
+probe ssbo uint 0 12 == 28
+probe ssbo uint 0 16 == 28
+probe ssbo uint 0 20 == 28
+probe ssbo uint 0 24 == 28
+probe ssbo uint 0 28 == 28
+probe ssbo uint 0 32 == 28
+probe ssbo uint 0 36 == 28
+probe ssbo uint 0 40 == 28
+probe ssbo uint 0 44 == 28
+probe ssbo uint 0 48 == 28
+probe ssbo uint 0 52 == 28
+probe ssbo uint 0 56 == 28
+probe ssbo uint 0 60 == 28
+probe ssbo uint 0 64 == 0
+probe ssbo uint 0 68 == 28
+probe ssbo uint 0 72 == 28
+probe ssbo uint 0 76 == 28
+probe ssbo uint 0 80 == 28
+probe ssbo uint 0 84 == 28
+probe ssbo uint 0 88 == 28
+probe ssbo uint 0 92 == 28
+probe ssbo uint 0 96 == 28
+probe ssbo uint 0 100 == 28
+probe ssbo uint 0 104 == 28
+probe ssbo uint 0 108 == 28
+probe ssbo uint 0 112 == 28
+probe ssbo uint 0 116 == 28
+probe ssbo uint 0 120 == 28
+probe ssbo uint 0 124 == 28
+probe ssbo uint 0 128 == 0
+probe ssbo uint 0 132 == 28
+probe ssbo uint 0 136 == 28
+probe ssbo uint 0 140 == 28
+probe ssbo uint 0 144 == 28
+probe ssbo uint 0 148 == 28
+probe ssbo uint 0 152 == 28
+probe ssbo uint 0 156 == 28
+probe ssbo uint 0 160 == 28
+probe ssbo uint 0 164 == 28
+probe ssbo uint 0 168 == 28
+probe ssbo uint 0 172 == 28
+probe ssbo uint 0 176 == 28
+probe ssbo uint 0 180 == 28
+probe ssbo uint 0 184 == 28
+probe ssbo uint 0 188 == 28
+probe ssbo uint 0 192 == 0
+probe ssbo uint 0 196 == 28
+probe ssbo uint 0 200 == 28
+probe ssbo uint 0 204 == 28
+probe ssbo uint 0 208 == 28
+probe ssbo uint 0 212 == 28
+probe ssbo uint 0 216 == 28
+probe ssbo uint 0 220 == 28
+probe ssbo uint 0 224 == 28
+probe ssbo uint 0 228 == 28
+probe ssbo uint 0 232 == 28
+probe ssbo uint 0 236 == 28
+probe ssbo uint 0 240 == 28
+probe ssbo uint 0 244 == 28
+probe ssbo uint 0 248 == 28
+probe ssbo uint 0 252 == 28
+probe ssbo uint 1 0 == 2
+probe ssbo uint 1 4 == 1
