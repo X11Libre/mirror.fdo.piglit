@@ -979,6 +979,7 @@ with profile.test_list.group_manager(
     g(['generatemipmap-base-change', 'format'])
     g(['generatemipmap-cubemap'])
     g(['generatemipmap-mutable'])
+    g(['fbo-base-level-1x1'])
     g(['viewport-clamp'])
     g(['texsubimage-sync'])
 
