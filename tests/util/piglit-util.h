@@ -125,12 +125,12 @@ htobe32(uint32_t host_32bits)
 	return host_32bits;
 #else
 	return ((host_32bits >> 24) & 0x000000FF) |
-	       ((host_32bits >> 16) & 0x0000FF00) |
-	       ((host_32bits >>  8) & 0x00FF0000) |
-	       (host_32bits         & 0xFF000000);
+	       ((host_32bits >>  8) & 0x0000FF00) |
+	       ((host_32bits <<  8) & 0x00FF0000) |
+	       ((host_32bits << 24) & 0xFF000000);
 #endif
 }
-#endif /* HAVE_ASPRINTF */
+#endif /* !HAVE_HTOBE32 */
 
 #ifdef _WIN32
 #  define PIGLIT_PATH_SEP '\\'
