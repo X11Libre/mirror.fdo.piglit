@@ -99,8 +99,8 @@ static const char *fs_src =
 static const char *imgls_fs_src =
 "#version 140\n"
 "#extension GL_ARB_shader_image_load_store: require\n"
-"layout(r8ui) readonly uniform uimage2D src_img;\n"
-"layout(r8ui) writeonly uniform uimage2D dst_img;\n"
+"layout(r8) readonly uniform image2D src_img;\n"
+"layout(r8) writeonly uniform image2D dst_img;\n"
 "out vec4 dummy;\n"
 "void main() {\n"
 "    ivec2 c = ivec2(gl_FragCoord.xy);\n"
