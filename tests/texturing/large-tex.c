@@ -97,9 +97,10 @@ static const char *fs_src =
 "    color = vec4(red, 0, 0, 1);\n"
 "}\n";
 static const char *imgls_fs_src =
-"#version 420\n"
-"layout(r8ui, binding=0) readonly uniform uimage2D src_img;\n"
-"layout(r8ui, binding=1) writeonly uniform uimage2D dst_img;\n"
+"#version 140\n"
+"#extension GL_ARB_shader_image_load_store: require\n"
+"layout(r8ui) readonly uniform uimage2D src_img;\n"
+"layout(r8ui) writeonly uniform uimage2D dst_img;\n"
 "out vec4 dummy;\n"
 "void main() {\n"
 "    ivec2 c = ivec2(gl_FragCoord.xy);\n"
@@ -641,6 +642,8 @@ test_image_load_store(void)
 
 	glViewport(0, 0, tex_dim, tex_dim);
 	glUseProgram(prog);
+	glUniform1i(glGetUniformLocation(prog, "src_img"), 0);
+	glUniform1i(glGetUniformLocation(prog, "dst_img"), 1);
 	glBindImageTexture(0, src_tex, 0, GL_FALSE, 0, GL_READ_ONLY,  GL_R8);
 	glBindImageTexture(1, dst_tex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_R8);
 
@@ -679,7 +682,13 @@ piglit_init(int argc, char **argv)
 	have_copy_image = piglit_is_extension_supported("GL_ARB_copy_image");
 	have_pbo = piglit_is_extension_supported("GL_ARB_pixel_buffer_object");
 	have_clear_texture = piglit_is_extension_supported("GL_ARB_clear_texture");
-	have_image_load_store = piglit_is_extension_supported("GL_ARB_shader_image_load_store");
+	/* The image shader uses layout qualifiers, so it needs GLSL 1.40. */
+	bool glsl_es;
+	int glsl_major, glsl_minor;
+	piglit_get_glsl_version(&glsl_es, &glsl_major, &glsl_minor);
+	have_image_load_store =
+		piglit_is_extension_supported("GL_ARB_shader_image_load_store") &&
+		glsl_major * 100 + glsl_minor >= 140;
 
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &tex_dim);
 	enum piglit_result result = PIGLIT_PASS;
