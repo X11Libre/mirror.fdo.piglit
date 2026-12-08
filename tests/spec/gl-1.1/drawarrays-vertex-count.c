@@ -28,6 +28,9 @@
  * offset.  Catches a limitation of the vc4 hardware where
  * glDrawArrays() with a large count ends up truncating the high 16
  * bits of vertex indices.
+ *
+ * Back faces are culled, so a driver that splits a long triangle strip
+ * at an odd vertex, flipping the winding of the next piece, also fails.
  */
 
 #include "piglit-util-gl.h"
@@ -249,6 +252,10 @@ piglit_display(void)
 
 	case GL_TRIANGLE_STRIP:
 		v = sv + v_from_end(count, 3, 1);
+		/* The real triangles start at strip triangle v - 1 - sv, and
+		 * odd strip triangles have the opposite winding.
+		 */
+		glFrontFace((v - 1 - sv) % 2 ? GL_CW : GL_CCW);
 		/* A bunch of degenerate tri strip triangles. */
 		for (i = sv; i < v; i++)
 			set_point(vert, i, quad_x1, quad_y1);
@@ -454,4 +461,6 @@ piglit_init(int argc, char **argv)
 	}
 	if (i == ARRAY_SIZE(prims))
 		usage(argv[0]);
+
+	glEnable(GL_CULL_FACE);
 }
