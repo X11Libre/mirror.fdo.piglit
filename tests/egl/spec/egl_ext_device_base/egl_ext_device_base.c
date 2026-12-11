@@ -330,7 +330,7 @@ for_all_device_displays(enum piglit_result (*call)(EGLDisplay))
 #define NDEVS 1024
 	EGLDeviceEXT devices[NDEVS];
 	EGLint i, num_devices;
-	enum piglit_result result = PIGLIT_PASS;
+	enum piglit_result result = PIGLIT_SKIP;
 
 	if (!peglQueryDevicesEXT(NDEVS, devices, &num_devices)) {
 		printf("Failed to get egl device\n");
@@ -372,8 +372,7 @@ for_all_device_displays(enum piglit_result (*call)(EGLDisplay))
 			result = PIGLIT_FAIL;
 		} else {
 			/* Do the actual test */
-			if (PIGLIT_FAIL == call(dpy))
-				result = PIGLIT_FAIL;
+			piglit_merge_result(&result, call(dpy));
 		}
 
 		/* Tear down the display */
