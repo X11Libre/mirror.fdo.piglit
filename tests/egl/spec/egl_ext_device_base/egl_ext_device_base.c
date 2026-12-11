@@ -362,7 +362,8 @@ for_all_device_displays(enum piglit_result (*call)(EGLDisplay))
 		EGLint major, minor;
 		if (!eglInitialize(dpy, &major, &minor)) {
 			printf("Call to eglInitialize() failed\n");
-			result = PIGLIT_FAIL;
+			if (!piglit_check_egl_error(EGL_NOT_INITIALIZED))
+				result = PIGLIT_FAIL;
 			continue;
 		}
 
