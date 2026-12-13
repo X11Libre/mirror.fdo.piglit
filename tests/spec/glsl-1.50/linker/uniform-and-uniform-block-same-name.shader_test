@@ -1,0 +1,59 @@
+# Tests that a uniform and a uniform block with an instance name can share
+# a name across stages.
+#
+# Block names and uniform names do not clash: the members of a block with an
+# instance name are named "BlockName.member" in the API. From the GLSL 4.60
+# spec, section 4.3.9 "Interface Blocks":
+#
+#    "Outside the shading language (i.e., in the API), members are
+#    similarly identified except the block name is always used in place of
+#    the instance name (API accesses are to shader interfaces, not to
+#    shaders)."
+#
+# Mesa counted the uniform storage of both under the same name, so the block
+# members were not counted and were written past the end of the array.
+
+[require]
+GLSL >= 1.50
+
+[vertex shader]
+#version 150
+
+in vec4 piglit_vertex;
+out float vs_n;
+
+uniform float N;
+
+void main()
+{
+	gl_Position = piglit_vertex;
+	vs_n = N;
+}
+
+[fragment shader]
+#version 150
+
+struct S {
+	float a;
+};
+
+uniform N {
+	S s[64];
+} inst;
+
+in float vs_n;
+out vec4 color;
+
+void main()
+{
+	color = vec4(vs_n, inst.s[0].a, inst.s[63].a, 1.0);
+}
+
+[test]
+link success
+
+uniform float N 0.25
+uniform float N.s[0].a 0.5
+uniform float N.s[63].a 0.75
+draw rect -1 -1 2 2
+probe all rgba 0.25 0.5 0.75 1.0
