@@ -1,0 +1,53 @@
+# A member of a uniform block with an instance name is named
+# "BlockName.member" in the API, the same name as a member of a struct
+# uniform called BlockName. Tests that a program declaring both in
+# different stages fails to link.
+#
+# Within one shader this is a compile error, because a block name cannot be
+# used for anything else at global scope. Across stages the spec only makes
+# it a link-time error for blocks without an instance name, but it requires
+# one name to identify one object in the uniform interface, which spans all
+# the stages of the program. From the GLSL 4.60 spec, section 4.3.9
+# "Interface Blocks":
+#
+#    "Within a shader interface, all declarations of the same global name
+#    must be for the same object and must match in type and in whether they
+#    declare a variable or member of a block with no instance name. The API
+#    also needs this name to uniquely identify an object in the shader
+#    interface."
+#
+# The block is declared in the vertex shader.
+
+[require]
+GLSL >= 1.50
+
+[vertex shader]
+#version 150
+
+uniform N {
+	float a;
+} inst;
+
+void main()
+{
+	gl_Position = vec4(inst.a);
+}
+
+[fragment shader]
+#version 150
+
+struct S {
+	float a;
+};
+
+uniform S N;
+
+out vec4 color;
+
+void main()
+{
+	color = vec4(N.a);
+}
+
+[test]
+link error
