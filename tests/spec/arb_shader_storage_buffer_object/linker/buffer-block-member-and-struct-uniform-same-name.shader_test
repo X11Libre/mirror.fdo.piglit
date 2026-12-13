@@ -1,0 +1,61 @@
+# A member of a buffer block with an instance name is named
+# "BlockName.member" in the API, the same name as a member of a struct
+# uniform called BlockName. Tests that a program can declare both in
+# different stages: they are in different shader interfaces, and each must
+# keep its own value. From the GLSL 4.60 spec, section 4.3.9 "Interface
+# Blocks":
+#
+#    "A shader interface is defined to be one of these:
+#
+#       - All the uniform variables and uniform blocks declared in a
+#         program. This spans all compilation units linked together within
+#         one program.
+#
+#       - All the buffer blocks declared in a program."
+#
+# The block is declared in the vertex shader.
+
+[require]
+GLSL >= 4.30
+
+[vertex shader]
+#version 430
+
+layout(std430, binding = 0) buffer N {
+	float a;
+} inst;
+
+in vec4 piglit_vertex;
+out float vs_a;
+
+void main()
+{
+	gl_Position = piglit_vertex;
+	vs_a = inst.a;
+}
+
+[fragment shader]
+#version 430
+
+struct S {
+	float a;
+};
+
+uniform S N;
+
+in float vs_a;
+out vec4 color;
+
+void main()
+{
+	color = vec4(vs_a, N.a, 0.0, 1.0);
+}
+
+[test]
+link success
+
+ssbo 0 4
+ssbo 0 subdata float 0 0.75
+uniform float N.a 0.25
+draw rect -1 -1 2 2
+probe all rgba 0.75 0.25 0.0 1.0
