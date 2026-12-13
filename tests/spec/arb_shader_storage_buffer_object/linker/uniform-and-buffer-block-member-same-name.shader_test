@@ -1,0 +1,60 @@
+# Tests that a uniform and a member of a buffer block without an instance
+# name, declared with the same name in different stages, link, and that each
+# reads its own data. Uniforms and buffer variables have separate name
+# spaces. From the GLSL 4.60 spec, section 4.3.5 "Uniform Variables":
+#
+#    "Uniforms in shaders all share a single global name space when linked
+#    into a program or separable program."
+#
+# and section 4.3.7 "Buffer Variables":
+#
+#    "If multiple shaders are linked together, then they will share a single
+#    global buffer variable name space."
+#
+# The uniform is declared in the vertex shader.
+
+[require]
+GLSL >= 4.30
+
+[vertex shader]
+#version 430
+
+uniform float x;
+
+in vec4 piglit_vertex;
+out vec2 vs_x;
+
+void main()
+{
+	gl_Position = piglit_vertex;
+	vs_x = vec2(x, 0.0);
+}
+
+[fragment shader]
+#version 430
+
+struct S {
+	float a;
+};
+
+layout(std430, binding = 0) buffer B {
+	S x[64];
+};
+
+in vec2 vs_x;
+out vec4 color;
+
+void main()
+{
+	color = vec4(vs_x, x[0].a, x[63].a);
+}
+
+[test]
+link success
+
+ssbo 0 256
+ssbo 0 subdata float 0 0.5
+ssbo 0 subdata float 252 0.75
+uniform float x 0.25
+draw rect -1 -1 2 2
+probe all rgba 0.25 0.0 0.5 0.75

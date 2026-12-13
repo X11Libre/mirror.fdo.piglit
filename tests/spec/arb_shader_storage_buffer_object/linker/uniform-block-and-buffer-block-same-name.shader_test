@@ -1,0 +1,62 @@
+# Tests that a uniform block and a buffer block declared with the same name
+# in different stages link, and that each reads its own data. They are in
+# different shader interfaces. From the GLSL 4.60 spec, section 4.3.9
+# "Interface Blocks":
+#
+#    "A shader interface is defined to be one of these:
+#
+#       - All the uniform variables and uniform blocks declared in a
+#         program. This spans all compilation units linked together within
+#         one program.
+#
+#       - All the buffer blocks declared in a program."
+#
+# so the rule that matched block names must have matching declarations
+# does not apply between them.
+#
+# The uniform block is declared in the vertex shader.
+
+[require]
+GLSL >= 4.30
+
+[vertex shader]
+#version 430
+
+layout(std140, binding = 0) uniform N {
+	float a;
+} ubo;
+
+in vec4 piglit_vertex;
+out float vs_a;
+
+void main()
+{
+	gl_Position = piglit_vertex;
+	vs_a = ubo.a;
+}
+
+[fragment shader]
+#version 430
+
+layout(std430, binding = 0) buffer N {
+	float b;
+	float a;
+} ssbo;
+
+in float vs_a;
+out vec4 color;
+
+void main()
+{
+	color = vec4(vs_a, ssbo.a, 0.0, 1.0);
+}
+
+[test]
+link success
+
+ssbo 0 8
+ssbo 0 subdata float 0 0.5
+ssbo 0 subdata float 4 0.75
+uniform float N.a 0.25
+draw rect -1 -1 2 2
+probe all rgba 0.25 0.75 0.0 1.0
