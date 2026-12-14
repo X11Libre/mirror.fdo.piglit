@@ -1,0 +1,56 @@
+# Tests that a struct member N of a uniform block without an instance name
+# is read at its own offset, when another stage declares a uniform block
+# called N.
+#
+# The members of block N are named "N.member" in the API, which starts with
+# the name of the struct N followed by a '.'. Mesa looked the struct up in
+# the members of every block, found "N.a" of block N first, and read N.b at
+# offset 0 instead of 16.
+
+[require]
+GLSL >= 1.50
+
+[vertex shader]
+#version 150
+
+in vec4 piglit_vertex;
+out float vs_a;
+
+layout(std140) uniform N {
+	float a;
+} inst;
+
+void main()
+{
+	gl_Position = piglit_vertex;
+	vs_a = inst.a;
+}
+
+[fragment shader]
+#version 150
+
+struct S {
+	float b;
+};
+
+layout(std140) uniform B {
+	vec4 padding;
+	S N;
+};
+
+in float vs_a;
+out vec4 color;
+
+void main()
+{
+	color = vec4(vs_a, N.b, padding.x, 1.0);
+}
+
+[test]
+link success
+
+uniform float N.a 0.25
+uniform vec4 padding 0.0 0.0 0.0 0.0
+uniform float N.b 0.75
+draw rect -1 -1 2 2
+probe all rgba 0.25 0.75 0.0 1.0
