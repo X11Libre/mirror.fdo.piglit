@@ -15,3 +15,4 @@ piglit_add_executable (arb_program_interface_query-getprogramresourceindex getpr
 piglit_add_executable (arb_program_interface_query-getprogramresourcename getprogramresourcename.c)
 piglit_add_executable (arb_program_interface_query-getprogramresourceiv getprogramresourceiv.c)
 piglit_add_executable (arb_program_interface_query-compare-with-shader-subroutine compare-with-shader-subroutine.c)
+piglit_add_executable (arb_program_interface_query-block-active-variables-name-prefix block-active-variables-name-prefix.c)

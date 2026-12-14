@@ -2522,6 +2522,7 @@ with profile.test_list.group_manager(
     g(['arb_program_interface_query-getprogramresourcename'])
     g(['arb_program_interface_query-getprogramresourceiv'])
     g(['arb_program_interface_query-compare-with-shader-subroutine'])
+    g(['arb_program_interface_query-block-active-variables-name-prefix'])
 
 with profile.test_list.group_manager(
         PiglitGLTest,
