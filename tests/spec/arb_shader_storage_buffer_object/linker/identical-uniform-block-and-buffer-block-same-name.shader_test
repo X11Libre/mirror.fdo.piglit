@@ -1,0 +1,63 @@
+# Tests that a uniform block and a buffer block with the same name and the
+# same layout, declared in different stages, are two different blocks: each
+# member is listed in its own interface and reads its own data.
+#
+# From the GLSL 4.60 spec, section 4.3.9 "Interface Blocks":
+#
+#    "A shader interface is defined to be one of these:
+#
+#       - All the uniform variables and uniform blocks declared in a
+#         program. This spans all compilation units linked together within
+#         one program.
+#
+#       - All the buffer blocks declared in a program."
+#
+# Mesa matched the two blocks against each other, and as they matched, gave
+# their members one entry, listed in only one of GL_UNIFORM and
+# GL_BUFFER_VARIABLE.
+
+[require]
+GLSL >= 4.30
+
+[vertex shader]
+#version 430
+
+in vec4 piglit_vertex;
+out float vs_a;
+
+layout(std140, binding = 0) uniform N {
+	float a;
+} ubo;
+
+void main()
+{
+	gl_Position = piglit_vertex;
+	vs_a = ubo.a;
+}
+
+[fragment shader]
+#version 430
+
+layout(std140, binding = 0) buffer N {
+	float a;
+} ssbo;
+
+in float vs_a;
+out vec4 color;
+
+void main()
+{
+	color = vec4(vs_a, ssbo.a, 0.0, 1.0);
+}
+
+[test]
+link success
+
+verify program_interface_query GL_UNIFORM N.a GL_OFFSET 0
+verify program_interface_query GL_BUFFER_VARIABLE N.a GL_OFFSET 0
+
+ssbo 0 4
+ssbo 0 subdata float 0 0.75
+uniform float N.a 0.25
+draw rect -1 -1 2 2
+probe all rgba 0.25 0.75 0.0 1.0
