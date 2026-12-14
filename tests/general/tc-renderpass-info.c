@@ -252,10 +252,13 @@ setup(void)
 		glBindBuffer(GL_ARRAY_BUFFER, rect_vbo);
 		glBufferData(GL_ARRAY_BUFFER, sizeof(rect), rect, GL_STATIC_DRAW);
 		glBindBuffer(GL_ARRAY_BUFFER, 0);
-		glGenBuffers(1, &cmd_buf);
-		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, cmd_buf);
-		glBufferData(GL_DRAW_INDIRECT_BUFFER, sizeof(cmd), cmd, GL_STATIC_DRAW);
-		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+
+		if (next_pass == NEXT_DRAW_INDIRECT) {
+			glGenBuffers(1, &cmd_buf);
+			glBindBuffer(GL_DRAW_INDIRECT_BUFFER, cmd_buf);
+			glBufferData(GL_DRAW_INDIRECT_BUFFER, sizeof(cmd), cmd, GL_STATIC_DRAW);
+			glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+		}
 	}
 
 	tex_t = make_tex();
