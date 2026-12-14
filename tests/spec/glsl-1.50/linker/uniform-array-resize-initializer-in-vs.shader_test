@@ -1,0 +1,63 @@
+# Tests a uniform array of structs declared in two stages, with an
+# initializer in only one of them, when both stages use only the first
+# element.
+#
+# From the GLSL 4.60 spec, section 4.3.5 "Uniform Variables":
+#
+#    "Hence, the types, initializers, and any location specifiers of all
+#    statically used uniform variables with the same name must match across
+#    all shaders that are linked into a single program. However it is not
+#    required to repeat the initializer or location specifier in all the
+#    linked shaders."
+#
+# Mesa shrank the declaration without the initializer to one element and
+# kept the other at four, then wrote the uniform storage of the larger one
+# past the end of the storage counted for the smaller one.
+#
+# The initializer is in the vertex shader.
+
+[require]
+GLSL >= 1.50
+
+[vertex shader]
+#version 150
+
+struct S {
+	float a;
+	float b;
+};
+
+in vec4 piglit_vertex;
+out float vs_a;
+
+uniform S s[4] = S[4](S(0.25, 0.5), S(0.0, 0.0), S(0.0, 0.0), S(0.0, 0.0));
+
+void main()
+{
+	gl_Position = piglit_vertex;
+	vs_a = s[0].a;
+}
+
+[fragment shader]
+#version 150
+
+struct S {
+	float a;
+	float b;
+};
+
+uniform S s[4];
+
+in float vs_a;
+out vec4 color;
+
+void main()
+{
+	color = vec4(vs_a, s[0].b, 0.0, 1.0);
+}
+
+[test]
+link success
+
+draw rect -1 -1 2 2
+probe all rgba 0.25 0.5 0.0 1.0
