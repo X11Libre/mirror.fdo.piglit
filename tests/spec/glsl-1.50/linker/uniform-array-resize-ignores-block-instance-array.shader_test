@@ -1,0 +1,49 @@
+# Tests that the elements used of a uniform block instance array called x
+# do not count as used elements of a uniform array called x in another
+# stage, when the linker shrinks uniform arrays to the elements used.
+#
+# From the GLSL 4.60 spec, section 4.3.9 "Interface Blocks":
+#
+#    "Outside the shading language (i.e., in the API), members are
+#    similarly identified except the block name is always used in place of
+#    the instance name (API accesses are to shader interfaces, not to
+#    shaders)."
+#
+# The block instance x has nothing to do with the uniform x. Mesa resized x
+# from the uses of both, and kept all four elements of x active.
+
+[require]
+GLSL >= 1.50
+
+[vertex shader]
+#version 150
+
+in vec4 piglit_vertex;
+out float vs_x;
+
+uniform float x[4];
+
+void main()
+{
+	gl_Position = piglit_vertex;
+	vs_x = x[0];
+}
+
+[fragment shader]
+#version 150
+
+uniform B {
+	float a;
+} x[4];
+
+in float vs_x;
+out vec4 color;
+
+void main()
+{
+	color = vec4(vs_x, x[3].a, 0.0, 1.0);
+}
+
+[test]
+link success
+verify program_interface_query GL_UNIFORM x GL_ARRAY_SIZE 1
