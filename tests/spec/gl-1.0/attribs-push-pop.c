@@ -75,8 +75,40 @@ expect_depth_range(GLdouble expected_near, GLdouble expected_far)
 }
 
 void
+expect_integer(GLenum pname, GLint expected)
+{
+   GLint val;
+
+   glGetIntegerv(pname, &val);
+   if (!piglit_check_gl_error(GL_NO_ERROR)) {
+      fprintf(stderr, "Failed to get %s\n", piglit_get_gl_enum_name(pname));
+      piglit_report_result(PIGLIT_FAIL);
+   }
+
+   if (val != expected) {
+      fprintf(stderr, "Expected %s = 0x%x, got 0x%x\n",
+              piglit_get_gl_enum_name(pname), expected, val);
+      piglit_report_result(PIGLIT_FAIL);
+   }
+}
+
+void
 piglit_init(int argc, char **argv)
 {
+   /* Test GL_TRANSFORM_BIT before anything sets the matrix mode, which
+    * starts as GL_MODELVIEW. Popping it must restore GL_MODELVIEW, and
+    * glPushMatrix() must then push the modelview stack.
+    * Refs https://gitlab.freedesktop.org/mesa/mesa/-/work_items/17270
+    */
+   expect_integer(GL_MATRIX_MODE, GL_MODELVIEW);
+   glPushAttrib(GL_TRANSFORM_BIT);
+   glPopAttrib();
+   expect_integer(GL_MATRIX_MODE, GL_MODELVIEW);
+   glPushMatrix();
+   expect_integer(GL_MODELVIEW_STACK_DEPTH, 2);
+   glPopMatrix();
+   expect_integer(GL_MODELVIEW_STACK_DEPTH, 1);
+
    /* Init value and sanity-check that range even changes */
    set_depth_range(0.1, 0.9);
    expect_depth_range(0.1, 0.9);
