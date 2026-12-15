@@ -602,6 +602,7 @@ with profile.test_list.group_manager(
     g(['gl-1.0-read-front-after-swap'], run_concurrent=False)
     g(['gl-1.0-swapbuffers-behavior'], run_concurrent=False)
     g(['gl-1.0-polygon-line-aa'])
+    g(['gl-1.0-attribs-push-pop'])
     g(['gl-1.0-push-no-attribs'])
     g(['gl-1.0-blend-func'])
     g(['gl-1.0-fpexceptions'])
