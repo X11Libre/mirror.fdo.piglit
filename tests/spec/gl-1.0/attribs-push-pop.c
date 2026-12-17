@@ -30,123 +30,232 @@
 #include "piglit-util-gl.h"
 
 
+static const struct piglit_subtest subtests[6];
+static struct piglit_gl_test_config *piglit_config;
+
 PIGLIT_GL_TEST_CONFIG_BEGIN
-      config.supports_gl_compat_version = 10;
-      config.khr_no_error_support = PIGLIT_NO_ERRORS;
+	piglit_config = &config;
+	config.supports_gl_compat_version = 10;
+	config.subtests = subtests;
+	config.khr_no_error_support = PIGLIT_NO_ERRORS;
 PIGLIT_GL_TEST_CONFIG_END
 
+
+static bool
+set_depth_range(GLdouble near, GLdouble far)
+{
+	glDepthRange(near, far);
+	if (!piglit_check_gl_error(GL_NO_ERROR)) {
+		fprintf(stderr, "Failed to set depth range\n");
+		return false;
+	}
+	return true;
+}
+
+static bool
+expect_depth_range(GLdouble expected_near, GLdouble expected_far)
+{
+	GLdouble vals[2];
+	const GLdouble epsilon = 1e-5;
+
+	glGetDoublev(GL_DEPTH_RANGE, vals);
+	if (!piglit_check_gl_error(GL_NO_ERROR)) {
+		fprintf(stderr, "Failed to get depth range\n");
+		return false;
+	}
+
+	if (fabs(vals[0] - expected_near) > epsilon ||
+	    fabs(vals[1] - expected_far) > epsilon) {
+		fprintf(stderr, "Expected [%f, %f], got [%f, %f]\n",
+			expected_near, expected_far, vals[0], vals[1]);
+		return false;
+	}
+	return true;
+}
+
+static bool
+expect_integer(GLenum pname, GLint expected)
+{
+	GLint val;
+
+	glGetIntegerv(pname, &val);
+	if (!piglit_check_gl_error(GL_NO_ERROR)) {
+		fprintf(stderr, "Failed to get %s\n",
+			piglit_get_gl_enum_name(pname));
+		return false;
+	}
+
+	if (val != expected) {
+		fprintf(stderr, "Expected %s = 0x%x, got 0x%x\n",
+			piglit_get_gl_enum_name(pname), expected, val);
+		return false;
+	}
+	return true;
+}
+
+static enum piglit_result
+test_transform_bit_default_matrix_mode(void *data)
+{
+	bool pass = true;
+
+	(void)data;
+
+	/* Test GL_TRANSFORM_BIT before anything sets the matrix mode, which
+	 * starts as GL_MODELVIEW. Popping it must restore GL_MODELVIEW, and
+	 * glPushMatrix() must then push the modelview stack.
+	 * Refs https://gitlab.freedesktop.org/mesa/mesa/-/work_items/17270
+	 */
+	pass = expect_integer(GL_MATRIX_MODE, GL_MODELVIEW) && pass;
+	glPushAttrib(GL_TRANSFORM_BIT);
+	glPopAttrib();
+	pass = expect_integer(GL_MATRIX_MODE, GL_MODELVIEW) && pass;
+	glPushMatrix();
+	pass = expect_integer(GL_MODELVIEW_STACK_DEPTH, 2) && pass;
+	glPopMatrix();
+	pass = expect_integer(GL_MODELVIEW_STACK_DEPTH, 1) && pass;
+
+	return pass ? PIGLIT_PASS : PIGLIT_FAIL;
+}
+
+static enum piglit_result
+test_depth_range_restore(void *data)
+{
+	bool pass = true;
+
+	(void)data;
+
+	if (!set_depth_range(0.1, 0.9) || !expect_depth_range(0.1, 0.9))
+		return PIGLIT_FAIL;
+
+	glPushAttrib(GL_VIEWPORT_BIT);
+	pass = set_depth_range(0.2, 0.8) && pass;
+	glPopAttrib();
+	pass = expect_depth_range(0.1, 0.9) && pass;
+
+	return pass ? PIGLIT_PASS : PIGLIT_FAIL;
+}
+
+static enum piglit_result
+test_depth_range_unrelated_mask(void *data)
+{
+	bool pass = true;
+
+	(void)data;
+
+	if (!set_depth_range(0.1, 0.9) || !expect_depth_range(0.1, 0.9))
+		return PIGLIT_FAIL;
+
+	glPushAttrib(GL_FOG_BIT);
+	pass = set_depth_range(0.2, 0.8) && pass;
+	glPopAttrib();
+	pass = expect_depth_range(0.2, 0.8) && pass;
+
+	/* Restore baseline for following subtests. */
+	pass = set_depth_range(0.1, 0.9) && pass;
+
+	return pass ? PIGLIT_PASS : PIGLIT_FAIL;
+}
+
+static enum piglit_result
+test_depth_range_nested_same_mask(void *data)
+{
+	bool pass = true;
+
+	(void)data;
+
+	if (!set_depth_range(0.1, 0.9) || !expect_depth_range(0.1, 0.9))
+		return PIGLIT_FAIL;
+
+	glPushAttrib(GL_VIEWPORT_BIT);
+	pass = set_depth_range(0.3, 0.7) && pass;
+	glPushAttrib(GL_VIEWPORT_BIT);
+	pass = set_depth_range(0.4, 0.6) && pass;
+	glPopAttrib();
+	pass = expect_depth_range(0.3, 0.7) && pass;
+	glPopAttrib();
+	pass = expect_depth_range(0.1, 0.9) && pass;
+
+	return pass ? PIGLIT_PASS : PIGLIT_FAIL;
+}
+
+static enum piglit_result
+test_depth_range_nested_different_mask(void *data)
+{
+	bool pass = true;
+
+	(void)data;
+
+	if (!set_depth_range(0.1, 0.9) || !expect_depth_range(0.1, 0.9))
+		return PIGLIT_FAIL;
+
+	/**
+	 * The masks are different, and the value changed inside the
+	 * "unrelated" scope should be restored by the first scope.
+	 * Refs https://gitlab.freedesktop.org/mesa/mesa/-/issues/11417
+	 */
+	glPushAttrib(GL_VIEWPORT_BIT);
+	glPushAttrib(GL_FOG_BIT);
+	pass = set_depth_range(0.3, 0.7) && pass;
+	glPopAttrib();
+	pass = expect_depth_range(0.3, 0.7) && pass;
+	glPopAttrib();
+	pass = expect_depth_range(0.1, 0.9) && pass;
+
+	return pass ? PIGLIT_PASS : PIGLIT_FAIL;
+}
+
+static const struct piglit_subtest subtests[6] = {
+	{
+		"transform-bit-default-matrix-mode",
+		"transform-bit-default-matrix-mode",
+		test_transform_bit_default_matrix_mode,
+		NULL
+	},
+	{
+		"depth-range-restore",
+		"depth-range-restore",
+		test_depth_range_restore,
+		NULL
+	},
+	{
+		"depth-range-unrelated-mask",
+		"depth-range-unrelated-mask",
+		test_depth_range_unrelated_mask,
+		NULL
+	},
+	{
+		"depth-range-nested-same-mask",
+		"depth-range-nested-same-mask",
+		test_depth_range_nested_same_mask,
+		NULL
+	},
+	{
+		"depth-range-nested-different-mask",
+		"depth-range-nested-different-mask",
+		test_depth_range_nested_different_mask,
+		NULL
+	},
+	{ NULL }
+};
 
 enum piglit_result
 piglit_display(void)
 {
-   /* never get here */
-   return PIGLIT_PASS;
-}
-
-void
-set_depth_range(GLdouble near, GLdouble far) {
-   glDepthRange(near, far);
-
-   if (!piglit_check_gl_error(GL_NO_ERROR)) {
-      fprintf(stderr, "Failed to set depth range\n");
-      piglit_report_result(PIGLIT_FAIL);
-   }
-}
-
-void
-expect_depth_range(GLdouble expected_near, GLdouble expected_far)
-{
-   GLdouble vals[2];
-
-   const GLdouble epsilon = 1e-5;
-
-   glGetDoublev(GL_DEPTH_RANGE, vals);
-   if (!piglit_check_gl_error(GL_NO_ERROR)) {
-      fprintf(stderr, "Failed to get depth range\n");
-      piglit_report_result(PIGLIT_FAIL);
-   }
-
-   if (fabs(vals[0] - expected_near) > epsilon ||
-       fabs(vals[1] - expected_far) > epsilon) {
-      fprintf(stderr, "Expected [%f, %f], got [%f, %f]\n",
-              expected_near, expected_far, vals[0], vals[1]);
-      piglit_report_result(PIGLIT_FAIL);
-   }
-}
-
-void
-expect_integer(GLenum pname, GLint expected)
-{
-   GLint val;
-
-   glGetIntegerv(pname, &val);
-   if (!piglit_check_gl_error(GL_NO_ERROR)) {
-      fprintf(stderr, "Failed to get %s\n", piglit_get_gl_enum_name(pname));
-      piglit_report_result(PIGLIT_FAIL);
-   }
-
-   if (val != expected) {
-      fprintf(stderr, "Expected %s = 0x%x, got 0x%x\n",
-              piglit_get_gl_enum_name(pname), expected, val);
-      piglit_report_result(PIGLIT_FAIL);
-   }
+	/* never get here */
+	return PIGLIT_FAIL;
 }
 
 void
 piglit_init(int argc, char **argv)
 {
-   /* Test GL_TRANSFORM_BIT before anything sets the matrix mode, which
-    * starts as GL_MODELVIEW. Popping it must restore GL_MODELVIEW, and
-    * glPushMatrix() must then push the modelview stack.
-    * Refs https://gitlab.freedesktop.org/mesa/mesa/-/work_items/17270
-    */
-   expect_integer(GL_MATRIX_MODE, GL_MODELVIEW);
-   glPushAttrib(GL_TRANSFORM_BIT);
-   glPopAttrib();
-   expect_integer(GL_MATRIX_MODE, GL_MODELVIEW);
-   glPushMatrix();
-   expect_integer(GL_MODELVIEW_STACK_DEPTH, 2);
-   glPopMatrix();
-   expect_integer(GL_MODELVIEW_STACK_DEPTH, 1);
+	enum piglit_result result;
 
-   /* Init value and sanity-check that range even changes */
-   set_depth_range(0.1, 0.9);
-   expect_depth_range(0.1, 0.9);
+	(void)argc;
+	(void)argv;
 
-   /* Test simplest valid push-pop restore */
-   glPushAttrib(GL_VIEWPORT_BIT);
-   set_depth_range(0.2, 0.8);
-   glPopAttrib();
-   expect_depth_range(0.1, 0.9);
-
-   /* Test unrelated state mask not restoring value */
-   glPushAttrib(GL_FOG_BIT);
-   set_depth_range(0.2, 0.8);
-   glPopAttrib();
-   expect_depth_range(0.2, 0.8);
-
-   /* Test double-depth push-pop restore with same mask */
-   glPushAttrib(GL_VIEWPORT_BIT);
-   set_depth_range(0.3, 0.7);
-   glPushAttrib(GL_VIEWPORT_BIT);
-   set_depth_range(0.4, 0.6);
-   glPopAttrib();
-   expect_depth_range(0.3, 0.7);
-   glPopAttrib();
-   expect_depth_range(0.2, 0.8);
-
-   /**
-    * Test double-depth, but the masks are different, and value changed
-    * inside the "unrelated" scope should be restored by the first scope.
-    * Refs https://gitlab.freedesktop.org/mesa/mesa/-/issues/11417
-    */
-   glPushAttrib(GL_VIEWPORT_BIT);
-   glPushAttrib(GL_FOG_BIT);
-   set_depth_range(0.3, 0.7);
-   glPopAttrib();
-   expect_depth_range(0.3, 0.7);
-   glPopAttrib();
-   expect_depth_range(0.2, 0.8);
-
-   piglit_report_result(PIGLIT_PASS);
+	result = piglit_run_selected_subtests(subtests,
+					      piglit_config->selected_subtests,
+					      piglit_config->num_selected_subtests,
+					      PIGLIT_SKIP);
+	piglit_report_result(result);
 }
