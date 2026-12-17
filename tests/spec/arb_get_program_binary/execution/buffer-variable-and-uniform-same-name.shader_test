@@ -1,0 +1,64 @@
+# Tests that a buffer variable and a uniform with the same name, declared in
+# different stages, still describe their own variable after a program binary
+# is saved and restored. Uniforms and buffer variables are separate shader
+# interfaces, so each has a resource named "x" here.
+#
+# The buffer variable is declared first, in the vertex shader, so a lookup by
+# name from the buffer variable's resource finds the uniform.
+
+[require]
+GLSL >= 4.30
+GL_NUM_PROGRAM_BINARY_FORMATS >= 1
+
+[vertex shader]
+#version 430
+
+layout(std430, binding = 0) buffer B {
+	float pad;
+	float x;
+};
+
+in vec4 piglit_vertex;
+out float vs_x;
+
+void main()
+{
+	gl_Position = piglit_vertex;
+	vs_x = x;
+}
+
+[fragment shader]
+#version 430
+
+uniform float x;
+
+in float vs_x;
+out vec4 color;
+
+void main()
+{
+	color = vec4(vs_x, x, 0.0, 1.0);
+}
+
+[test]
+link success
+
+ssbo 0 8
+ssbo 0 subdata float 4 0.5
+uniform float x 0.25
+draw rect -1 -1 2 2
+probe all rgba 0.5 0.25 0.0 1.0
+
+verify program_interface_query GL_BUFFER_VARIABLE x GL_BLOCK_INDEX 0
+verify program_interface_query GL_BUFFER_VARIABLE x GL_OFFSET 4
+verify program_interface_query GL_UNIFORM x GL_BLOCK_INDEX -1
+
+program binary save restore
+
+verify program_interface_query GL_BUFFER_VARIABLE x GL_BLOCK_INDEX 0
+verify program_interface_query GL_BUFFER_VARIABLE x GL_OFFSET 4
+verify program_interface_query GL_UNIFORM x GL_BLOCK_INDEX -1
+
+uniform float x 0.75
+draw rect -1 -1 2 2
+probe all rgba 0.5 0.75 0.0 1.0
