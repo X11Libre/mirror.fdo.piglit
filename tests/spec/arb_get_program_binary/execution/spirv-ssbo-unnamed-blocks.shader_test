@@ -1,0 +1,137 @@
+# Save and restore a SPIR-V compute program whose shader storage
+# blocks have no OpName or OpMemberName, then dispatch the restored
+# program and check that it still reads and writes both blocks
+# through their bindings.
+#
+# Mesa crashed in the GL_PROGRAM_BINARY_LENGTH query for such a
+# program, because the serializer called strlen() on the NULL block
+# and member names.
+#
+# https://gitlab.freedesktop.org/mesa/mesa/-/issues/17296
+
+[require]
+SPIRV ONLY
+GL >= 3.3
+GLSL >= 4.50
+GL_ARB_gl_spirv
+GL_ARB_compute_shader
+GL_ARB_shader_storage_buffer_object
+GL_NUM_PROGRAM_BINARY_FORMATS >= 1
+
+[compute shader spirv]
+# Generated from the GLSL below by glslangValidator, with the
+# OpName and OpMemberName instructions removed.
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main" %gl_GlobalInvocationID
+               OpExecutionMode %main LocalSize 4 1 1
+               OpDecorate %gl_GlobalInvocationID BuiltIn GlobalInvocationId
+               OpDecorate %_runtimearr_uint ArrayStride 4
+               OpDecorate %Dst BufferBlock
+               OpMemberDecorate %Dst 0 Offset 0
+               OpDecorate %_ Binding 3
+               OpDecorate %_ DescriptorSet 0
+               OpDecorate %_arr_uint_uint_4 ArrayStride 4
+               OpDecorate %Src BufferBlock
+               OpMemberDecorate %Src 0 Offset 0
+               OpDecorate %__0 Binding 1
+               OpDecorate %__0 DescriptorSet 0
+               OpDecorate %gl_WorkGroupSize BuiltIn WorkgroupSize
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+%_ptr_Function_uint = OpTypePointer Function %uint
+     %v3uint = OpTypeVector %uint 3
+%_ptr_Input_v3uint = OpTypePointer Input %v3uint
+%gl_GlobalInvocationID = OpVariable %_ptr_Input_v3uint Input
+     %uint_0 = OpConstant %uint 0
+%_ptr_Input_uint = OpTypePointer Input %uint
+%_runtimearr_uint = OpTypeRuntimeArray %uint
+        %Dst = OpTypeStruct %_runtimearr_uint
+%_ptr_Uniform_Dst = OpTypePointer Uniform %Dst
+          %_ = OpVariable %_ptr_Uniform_Dst Uniform
+        %int = OpTypeInt 32 1
+      %int_0 = OpConstant %int 0
+     %uint_4 = OpConstant %uint 4
+%_arr_uint_uint_4 = OpTypeArray %uint %uint_4
+        %Src = OpTypeStruct %_arr_uint_uint_4
+%_ptr_Uniform_Src = OpTypePointer Uniform %Src
+        %__0 = OpVariable %_ptr_Uniform_Src Uniform
+%_ptr_Uniform_uint = OpTypePointer Uniform %uint
+     %uint_2 = OpConstant %uint 2
+     %uint_1 = OpConstant %uint 1
+%gl_WorkGroupSize = OpConstantComposite %v3uint %uint_4 %uint_1 %uint_1
+       %main = OpFunction %void None %3
+          %5 = OpLabel
+          %i = OpVariable %_ptr_Function_uint Function
+         %14 = OpAccessChain %_ptr_Input_uint %gl_GlobalInvocationID %uint_0
+         %15 = OpLoad %uint %14
+               OpStore %i %15
+         %22 = OpLoad %uint %i
+         %28 = OpLoad %uint %i
+         %30 = OpAccessChain %_ptr_Uniform_uint %__0 %int_0 %28
+         %31 = OpLoad %uint %30
+         %33 = OpIMul %uint %31 %uint_2
+         %34 = OpLoad %uint %i
+         %35 = OpIAdd %uint %33 %34
+         %36 = OpAccessChain %_ptr_Uniform_uint %_ %int_0 %22
+               OpStore %36 %35
+               OpReturn
+               OpFunctionEnd
+
+[compute shader]
+#version 450
+
+layout(local_size_x = 4) in;
+
+layout(std430, binding = 1) buffer Src {
+	uint src[4];
+};
+
+layout(std430, binding = 3) buffer Dst {
+	uint dst[];
+};
+
+void main()
+{
+	uint i = gl_GlobalInvocationID.x;
+	dst[i] = src[i] * 2u + i;
+}
+
+[test]
+# dst[i] = src[i] * 2 + i
+ssbo 1 16
+ssbo 1 subdata int 0 10
+ssbo 1 subdata int 4 20
+ssbo 1 subdata int 8 30
+ssbo 1 subdata int 12 40
+ssbo 3 16
+
+compute 1 1 1
+probe ssbo uint 3 0 == 20
+probe ssbo uint 3 4 == 41
+probe ssbo uint 3 8 == 62
+probe ssbo uint 3 12 == 83
+
+# Clear the output buffer, then save and restore the program.
+ssbo 3 16
+program binary save restore
+
+block binding 1
+verify program_interface_query GL_SHADER_STORAGE_BLOCK Src GL_NUM_ACTIVE_VARIABLES 1
+verify program_interface_query GL_SHADER_STORAGE_BLOCK Src GL_BUFFER_DATA_SIZE 16
+block binding 3
+verify program_interface_query GL_SHADER_STORAGE_BLOCK Dst GL_NUM_ACTIVE_VARIABLES 1
+
+# New input, so the results can only come from the restored program.
+ssbo 1 subdata int 0 1
+ssbo 1 subdata int 4 2
+ssbo 1 subdata int 8 3
+ssbo 1 subdata int 12 4
+
+compute 1 1 1
+probe ssbo uint 3 0 == 2
+probe ssbo uint 3 4 == 5
+probe ssbo uint 3 8 == 8
+probe ssbo uint 3 12 == 11
