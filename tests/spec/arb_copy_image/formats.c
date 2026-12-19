@@ -200,6 +200,20 @@ is_format_snorm(const struct texture_format *format)
 }
 
 static bool
+is_format_integer(const struct texture_format *format)
+{
+	switch (format->format) {
+	case GL_RED_INTEGER:
+	case GL_RG_INTEGER:
+	case GL_RGB_INTEGER:
+	case GL_RGBA_INTEGER:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool
 is_format_compressed(const struct texture_format *format)
 {
 	return format->block_width != 1 && format->block_height != 1;
@@ -610,6 +624,14 @@ run_multisample_test(const struct texture_format *src_format,
 		1.0, 0.0,
 		0.0, 0.0
 	};
+
+	if (is_format_integer(src_format) || is_format_integer(dst_format)) {
+		GLint max_samples;
+
+		glGetIntegerv(GL_MAX_INTEGER_SAMPLES, &max_samples);
+		if (samples > max_samples)
+			return PIGLIT_SKIP;
+	}
 
 	/* Upload the source, destination, and expected result */
 	src_tex = piglit_multisample_texture(GL_TEXTURE_2D_MULTISAMPLE, 0,
