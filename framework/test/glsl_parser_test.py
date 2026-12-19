@@ -33,7 +33,7 @@ import io
 from framework import exceptions, options
 from .base import TestIsSkip
 from .opengl import FastSkipMixin
-from .piglit_test import PiglitBaseTest, TEST_BIN_DIR, ROOT_DIR
+from .piglit_test import PiglitBaseTest, TEST_BIN_DIR, find_test_file
 
 __all__ = [
     'GLSLParserTest',
@@ -99,7 +99,7 @@ class Parser(object):
         self.api = None
         self.extensions = set()
         self.shader_version = None
-        abs_filepath = os.path.join(ROOT_DIR, filepath)
+        abs_filepath = find_test_file(filepath)
 
         try:
             with io.open(abs_filepath, mode='r', encoding='utf-8') as testfile:
@@ -303,7 +303,7 @@ class GLSLParserTest(FastSkipMixin, PiglitBaseTest):
     def command(self):
         command = super(GLSLParserTest, self).command
         
-        glslfile = os.path.join(ROOT_DIR, command[1])
+        glslfile = find_test_file(command[1])
         return self.keys() + [command[0], glslfile] + command[2:]
 
     @classmethod

@@ -33,7 +33,7 @@ from framework import status
 from framework import options
 from .base import ReducedProcessMixin, TestIsSkip
 from .opengl import FastSkipMixin, FastSkip
-from .piglit_test import PiglitBaseTest, ROOT_DIR
+from .piglit_test import PiglitBaseTest, find_test_file
 
 __all__ = [
     'ShaderTest',
@@ -65,7 +65,7 @@ class Parser(object):
         # cost. The first one looks for the start of the config block or raises
         # an exception. The second looks for the GL version or raises an
         # exception
-        with io.open(os.path.join(ROOT_DIR, self.filename), 'r', encoding='utf-8') as shader_file:
+        with io.open(find_test_file(self.filename), 'r', encoding='utf-8') as shader_file:
             lines = (l for l in shader_file.readlines())
 
             # Find the config section
@@ -187,7 +187,7 @@ class ShaderTest(FastSkipMixin, PiglitBaseTest):
         """ Add -auto, -fbo and -glsl (if needed) to the test command """
 
         command = super(ShaderTest, self).command
-        shaderfile = os.path.join(ROOT_DIR, self._command[1])
+        shaderfile = find_test_file(self._command[1])
 
         if options.OPTIONS.force_glsl:
             return self.keys() + [command[0]] + [shaderfile, '-auto', '-fbo', '-glsl']
@@ -299,7 +299,7 @@ class MultiShaderTest(ReducedProcessMixin, PiglitBaseTest):
     def command(self):
         command = super(MultiShaderTest, self).command
         shaderfiles = (x for x in command[1:] if not x.startswith('-'))
-        shaderfiles = [os.path.join(ROOT_DIR, s) for s in shaderfiles]
+        shaderfiles = [find_test_file(s) for s in shaderfiles]
         return self.keys() + [command[0]] + shaderfiles + ['-auto', '-report-subtests']
 
     def _is_subtest(self, line):

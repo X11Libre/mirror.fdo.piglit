@@ -43,6 +43,7 @@ __all__ = [
     'VkRunnerTest',
     'CL_CONCURRENT',
     'ROOT_DIR',
+    'find_test_file',
     'TEST_BIN_DIR',
 ]
 
@@ -50,6 +51,19 @@ if 'PIGLIT_BUILD_DIR' in os.environ:
     ROOT_DIR = os.environ['PIGLIT_BUILD_DIR']
 else:
     ROOT_DIR = os.path.normpath(os.path.join(os.path.dirname(__file__), '../..'))
+
+
+def find_test_file(filename):
+    """Return the absolute path of a test data file.
+
+    Generated tests are in the build directory, hand-written ones only in the
+    source tree.
+    """
+    path = os.path.join(ROOT_DIR, filename)
+    if os.path.exists(path):
+        return path
+    return os.path.join(options.OPTIONS.env['PIGLIT_SOURCE_DIR'], filename)
+
 
 TEST_BIN_DIR = os.path.normpath(os.path.join(ROOT_DIR, 'bin'))
 
@@ -196,7 +210,7 @@ class ASMParserTest(PiglitBaseTest):
     @PiglitBaseTest.command.getter
     def command(self):
         command = super(ASMParserTest, self).command
-        return self.keys() + command + [os.path.join(ROOT_DIR, self.filename)]
+        return self.keys() + command + [find_test_file(self.filename)]
 
 
 class BuiltInConstantsTest(PiglitBaseTest):
@@ -207,7 +221,7 @@ class BuiltInConstantsTest(PiglitBaseTest):
     def command(self):
         command = super(BuiltInConstantsTest, self).command
 
-        command[1] = os.path.join(ROOT_DIR, 'tests', command[1])
+        command[1] = find_test_file(os.path.join('tests', command[1]))
         return self.keys() + command; 
 
 
@@ -234,7 +248,7 @@ class CLProgramTester(PiglitCLTest):
     @PiglitCLTest.command.getter
     def command(self):
         command = super(CLProgramTester, self).command
-        return self.keys() + command + [os.path.join(ROOT_DIR, self.filename)]
+        return self.keys() + command + [find_test_file(self.filename)]
 
 
 class VkRunnerTest(PiglitBaseTest):
@@ -257,7 +271,7 @@ class VkRunnerTest(PiglitBaseTest):
         # self._command is used because we don't want PiglitBaseTest
         # to prepend TEST_BIN_DIR so that it will look for vkrunner in
         # the search path.
-        return self.keys() + self._command + [os.path.join(ROOT_DIR, self.filename)]
+        return self.keys() + self._command + [find_test_file(self.filename)]
 
 
 class PiglitReplayerTest(PiglitBaseTest):
