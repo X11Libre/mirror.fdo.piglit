@@ -1003,6 +1003,7 @@ with profile.test_list.group_manager(
       'required-sized-texture-formats')
     g(['gl-3.0-required-texture-attachment-formats', '31'],
       'required-texture-attachment-formats')
+    g(['primitive-restart-triangles-autostrip'], run_concurrent=True)
     for subtest in ['generated', 'written', 'flush']:
         g(['gl-3.1-primitive-restart-xfb', subtest],
           'primitive-restart-xfb {0}'.format(subtest))
