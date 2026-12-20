@@ -562,6 +562,12 @@ piglit_init(int argc, char **argv)
 		|| sampler.target == GL_TEXTURE_2D_MULTISAMPLE_ARRAY) {
 		extension = "#extension GL_ARB_texture_multisample : enable\n";
 		sample_count = 4;
+		if (sampler.format == GL_RGBA_INTEGER) {
+			GLint max_samples;
+
+			glGetIntegerv(GL_MAX_INTEGER_SAMPLES, &max_samples);
+			sample_count = CLAMP(max_samples, 1, 4);
+		}
 	}
 
 	prog = generate_GLSL(test_stage);

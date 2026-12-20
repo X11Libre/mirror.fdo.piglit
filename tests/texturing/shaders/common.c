@@ -97,7 +97,8 @@ upload_miplevel_data(GLenum target, int level, void *level_image)
 		break;
 
 	case GL_TEXTURE_2D_MULTISAMPLE:
-		glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4,
+		glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE,
+				sample_count,
 				internal_format,
 				level_size[level][0],
 				level_size[level][1],
@@ -105,7 +106,8 @@ upload_miplevel_data(GLenum target, int level, void *level_image)
 		break;
 	
 	case GL_TEXTURE_2D_MULTISAMPLE_ARRAY:
-		glTexImage3DMultisample(GL_TEXTURE_2D_MULTISAMPLE_ARRAY, 4,
+		glTexImage3DMultisample(GL_TEXTURE_2D_MULTISAMPLE_ARRAY,
+				sample_count,
 				internal_format,
 				level_size[level][0],
 				level_size[level][1],
