@@ -563,7 +563,9 @@ piglit_init(int argc, char **argv)
 	if (!single_sample) {
 		piglit_require_extension("GL_ARB_texture_multisample");
 		/* Use the max number of samples for testing */
-		glGetIntegerv(GL_MAX_COLOR_TEXTURE_SAMPLES, &num_samples);
+		glGetIntegerv(test_sets[test_set_index].basetype == GL_INT ?
+			      GL_MAX_INTEGER_SAMPLES :
+			      GL_MAX_COLOR_TEXTURE_SAMPLES, &num_samples);
 		printf("Testing %d samples\n", num_samples);
 	}
 
