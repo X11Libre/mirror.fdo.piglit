@@ -50,10 +50,19 @@ add_custom_target(
 )
 
 function(piglit_generate_xml name profile meta_target extra_args)
+	# A dependency on a custom target only orders the build, so also depend on
+	# the list that each static-*-tests target writes.
+	set(lists)
+	foreach(dep ${ARGN})
+		if(dep MATCHES "^static-(.*)-tests$")
+			list(APPEND lists ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_MATCH_1}.list)
+		endif()
+	endforeach()
+
 	add_custom_command(
 		OUTPUT ${CMAKE_BINARY_DIR}/tests/${name}.xml.gz
 		COMMAND ${CMAKE_COMMAND} -E env PIGLIT_BUILD_TREE=${CMAKE_BINARY_DIR} ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/serializer.py ${name} ${CMAKE_CURRENT_SOURCE_DIR}/${profile}.py ${CMAKE_BINARY_DIR}/tests/${name}.xml.gz  ${extra_args}
-		DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${profile}.py ${CMAKE_CURRENT_SOURCE_DIR}/serializer.py ${ARGN}
+		DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${profile}.py ${CMAKE_CURRENT_SOURCE_DIR}/serializer.py ${ARGN} ${lists}
 		VERBATIM
 	)
 	add_custom_target(
