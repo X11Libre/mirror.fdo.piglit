@@ -1979,6 +1979,7 @@ with profile.test_list.group_manager(
     g(['fbo-missing-attachment-blit', 'to'], 'FBO blit to missing attachment')
     g(['fbo-missing-attachment-blit', 'from'],
       'FBO blit from missing attachment')
+    g(['fbo-scissor-after-blit'])
     g(['fbo-scissor-blit', 'fbo'], 'fbo-scissor-blit fbo')
     g(['fbo-scissor-blit', 'window'], 'fbo-scissor-blit window',
       run_concurrent=False)
