@@ -1,0 +1,35 @@
+# The r300 driver merged ARL instructions with different source modifiers
+# and treated an indirect load as a repeat of a direct one.
+
+[require]
+GL >= 1.3
+ARB_vertex_program
+
+[vertex program]
+!!ARBvp1.0
+OPTION ARB_position_invariant;
+
+ADDRESS A0;
+PARAM p[4] = { program.local[0..3] };
+
+# floor(1.25) and floor(-1.25) select p[3] and p[0] with an offset of 2.
+ARL A0.x, program.local[4].x;
+MOV result.color.x, p[A0.x+2];
+ARL A0.x, -program.local[4].x;
+MOV result.color.y, p[A0.x+2];
+
+# Each ARL changes the index for the next read. Follow p[0] to p[3].
+ARL A0.x, p[0].x;
+ARL A0.x, p[A0.x].x;
+ARL A0.x, p[A0.x].x;
+MOV result.color.zw, p[A0.x];
+END
+
+[test]
+parameter local_vp 0 (1, 1, 0, 0)
+parameter local_vp 1 (2, 0, 1, 0)
+parameter local_vp 2 (3, 0, 1, 1)
+parameter local_vp 3 (0, 0, 0, 1)
+parameter local_vp 4 (1.25, 0, 0, 0)
+draw rect -1 -1 2 2
+probe all rgba 0 1 0 1
