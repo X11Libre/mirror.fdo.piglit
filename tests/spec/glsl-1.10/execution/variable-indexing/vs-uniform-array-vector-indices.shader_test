@@ -1,0 +1,32 @@
+# Use all four components of a vector as array indices. Give each lookup
+# a different weight so that swapping two indices changes the result.
+
+[require]
+GLSL >= 1.10
+
+[vertex shader]
+uniform vec4 colors[4];
+uniform vec4 indices;
+
+void main()
+{
+    ivec4 i = ivec4(floor(indices));
+
+    gl_FrontColor = colors[i.z] + colors[i.x] * 0.75 +
+                    colors[i.w] * 0.5 + colors[i.y] * 0.25;
+    gl_Position = gl_Vertex;
+}
+
+[test]
+uniform vec4 colors[0] 1 0 0 0
+uniform vec4 colors[1] 0 1 0 0
+uniform vec4 colors[2] 0 0 1 0
+uniform vec4 colors[3] 0 0 0 1
+
+uniform vec4 indices 1.75 3.25 0.75 2.25
+draw rect -1 -1 2 2
+probe all rgba 1 0.75 0.5 0.25
+
+uniform vec4 indices 2.25 0.75 3.25 1.75
+draw rect -1 -1 2 2
+probe all rgba 0.25 0.5 0.75 1

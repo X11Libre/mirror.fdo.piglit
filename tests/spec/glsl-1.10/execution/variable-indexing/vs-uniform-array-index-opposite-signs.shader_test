@@ -1,0 +1,28 @@
+# Each component supplies two different array indices. The r300 driver
+# could reuse the same address for both signs after folding the floors.
+
+[require]
+GLSL >= 1.10
+
+[vertex shader]
+uniform vec4 colors[4];
+uniform vec2 indices;
+
+void main()
+{
+    ivec2 pos = ivec2(floor(indices));
+    ivec2 neg = ivec2(floor(-indices));
+
+    gl_FrontColor = colors[2 + pos.x] + colors[2 + neg.x] * 0.75 +
+                    colors[2 + pos.y] * 0.5 + colors[2 + neg.y] * 0.25;
+    gl_Position = gl_Vertex;
+}
+
+[test]
+uniform vec4 colors[0] 1 0 0 0
+uniform vec4 colors[1] 0 1 0 0
+uniform vec4 colors[2] 0 0 1 0
+uniform vec4 colors[3] 0 0 0 1
+uniform vec2 indices 0.25 1.25
+draw rect -1 -1 2 2
+probe all rgba 0.25 0.75 1 0.5
