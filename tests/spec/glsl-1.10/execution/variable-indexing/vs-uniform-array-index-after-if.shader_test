@@ -1,0 +1,42 @@
+# The r300 driver reused the index loaded in the else branch after the
+# conditional, even when the other branch ran.
+
+[require]
+GLSL >= 1.10
+
+[vertex shader]
+uniform bool use_y;
+uniform ivec2 i;
+uniform vec4 colors[4];
+
+void main()
+{
+    vec4 c;
+
+    if (use_y) {
+        c = colors[i.y];
+    } else {
+        c = colors[i.x];
+        /* Some more math to reduce chances of this being flattened. */
+        for (int k = 0; k < 12; k++)
+            c *= c;
+    }
+
+    gl_FrontColor = c + colors[i.x + 2];
+    gl_Position = gl_Vertex;
+}
+
+[test]
+uniform ivec2 i 0 1
+uniform vec4 colors[0] 1 0 0 0
+uniform vec4 colors[1] 0 1 0 0
+uniform vec4 colors[2] 0 0 0 1
+uniform vec4 colors[3] 0 0 1 1
+
+uniform int use_y 0
+draw rect -1 -1 2 2
+probe all rgba 1 0 0 1
+
+uniform int use_y 1
+draw rect -1 -1 2 2
+probe all rgba 0 1 0 1
